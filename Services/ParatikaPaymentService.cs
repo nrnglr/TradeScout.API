@@ -178,9 +178,9 @@ public class ParatikaPaymentService : IParatikaPaymentService
     private readonly List<FgsTradePackage> _packages = new()
     {
               // Aylık abonelikler
-        new() { ProductCode="1274715", Alias="starter_monthly",  Name="Starter",  NameTr="Başlangıç",   PriceUsd=10m, PriceTry=472m,  Credits=5,  DurationDays=30, MaxInstallment=1, IsYearly=false, IsCredit=false },
-        new() { ProductCode="1274739", Alias="pro_monthly",      Name="Pro",      NameTr="Profesyonel", PriceUsd=26m, PriceTry=1227m, Credits=20, DurationDays=30, MaxInstallment=1, IsYearly=false, IsCredit=false },
-        new() { ProductCode="1274779", Alias="business_monthly", Name="Business", NameTr="İş",          PriceUsd=53m, PriceTry=2502m, Credits=50, DurationDays=30, MaxInstallment=1, IsYearly=false, IsCredit=false },
+        new() { ProductCode="1274715", Alias="starter_monthly",  Name="Starter",  NameTr="Başlangıç",   PriceUsd=10m, PriceTry=500m,  Credits=5,  DurationDays=30, MaxInstallment=1, IsYearly=false, IsCredit=false },
+        new() { ProductCode="1274739", Alias="pro_monthly",      Name="Pro",      NameTr="Profesyonel", PriceUsd=26m, PriceTry=1300m, Credits=20, DurationDays=30, MaxInstallment=1, IsYearly=false, IsCredit=false },
+        new() { ProductCode="1274779", Alias="business_monthly", Name="Business", NameTr="İş",          PriceUsd=53m, PriceTry=2650m, Credits=50, DurationDays=30, MaxInstallment=1, IsYearly=false, IsCredit=false },
 
         // Yıllık abonelikler
         new() { ProductCode="1274716", Alias="starter_yearly",  Name="Starter Yıllık",  NameTr="Başlangıç Yıllık",   PriceUsd=69m,  PriceTry=3257m,  Credits=60,  DurationDays=365, MaxInstallment=12, IsYearly=true, IsCredit=false },

@@ -32,8 +32,11 @@ public static class TrainingPaymentHandler
 
         logger.LogInformation("🎓 Eğitim kaydı güncellendi | {Code} → {Status}", reg.RegistrationCode, reg.PaymentStatus);
 
+        // Mail gönderimi kullanıcıyı BEKLETMESİN: Paratika'nın yönlendirmesi bu isteğin cevabına bağlı.
+        // SMTP yavaşsa/takılırsa ödeme sonrası sayfa açılmaz, bu yüzden mailler arka planda gönderilir.
+        // (Sonuç yine loglanır: "E-posta gönderildi" / "gönderilemedi".)
         if (success)
-            await SendEmailsAsync(email, logger, reg);
+            _ = Task.Run(() => SendEmailsAsync(email, logger, reg));
     }
 
     private static async Task SendEmailsAsync(IEmailService email, ILogger logger, TrainingRegistration reg)

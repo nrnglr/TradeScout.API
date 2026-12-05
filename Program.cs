@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
+using TradeScout.API.Services.Certificates;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -147,7 +148,8 @@ builder.Services.AddAuthentication(options =>
 });
 
 builder.Services.AddAuthorization();
-
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<ICertificateCatalogService, CertificateCatalogService>();
 // ===== RATE LIMITING (K3 / Y-1 güvenlik düzeltmesi) =====
 // Yerleşik .NET 7+ rate limiter — harici paket gerektirmez.
 // Her policy IP bazlı (RemoteIpAddress) çalışır.
@@ -416,6 +418,16 @@ using (var scope = app.Services.CreateScope())
         Console.WriteLine($"⚠️ Discount code seed hatası: {ex.Message}");
     }
 }
-
+if (args.Contains("--import-certificates"))
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    var importer = new CertificateCsvImporter(db);
+    var path = args[Array.IndexOf(args, "--import-certificates") + 1];
+    var result = await importer.ImportAsync(path, dryRun: args.Contains("--dry-run"));
+    Console.WriteLine(result);
+    foreach (var e in result.Errors) Console.WriteLine(e);
+    return;
+}
 // ===== RUN APPLICATION =====
 app.Run();

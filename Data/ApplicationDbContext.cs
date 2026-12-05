@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TradeScout.API.Models;
-using TradeScout.API.Models;
+using TradeScout.API.Models.Certificates;
 namespace TradeScout.API.Data;
 
 
@@ -25,9 +25,20 @@ public class ApplicationDbContext : DbContext
     public DbSet<Subscription> Subscriptions { get; set; } // ✅ Paratika abonelik takibi
     public DbSet<TrainingRegistration> TrainingRegistrations { get; set; }
 
+    // ===== Sertifika modülü (cert_ önekli tablolar) =====
+    public DbSet<CertificateProduct> CertificateProducts { get; set; }
+    public DbSet<CertificatePriceTier> CertificatePriceTiers { get; set; }
+    public DbSet<CertificateIssuer> CertificateIssuers { get; set; }
+    public DbSet<CertificateCategory> CertificateCategories { get; set; }
+    public DbSet<CertificateProductCategory> CertificateProductCategories { get; set; }
+    public DbSet<CertificateImportBatch> CertificateImportBatches { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        // ✅ Sertifika modülü: UTC dönüştürücü döngüsünden ÖNCE çağrılmalı ki cert_ tablolarının DateTime alanları da kapsansın
+        modelBuilder.ApplyCertificatesModule();
 
         // ✅ Tüm DateTime alanlarını otomatik olarak UTC'ye dönüştüren konfigürasyon
         var dateTimeConverter = new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateTime, DateTime>(

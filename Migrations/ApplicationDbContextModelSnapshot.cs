@@ -20,6 +20,8 @@ namespace TradeScout.API.Migrations
                 .HasAnnotation("ProductVersion", "9.0.2")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "unaccent");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("TradeScout.API.Models.Business", b =>
@@ -124,6 +126,261 @@ namespace TradeScout.API.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("Businesses");
+                });
+
+            modelBuilder.Entity("TradeScout.API.Models.Certificates.CertificateCategory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("cert_categories", (string)null);
+                });
+
+            modelBuilder.Entity("TradeScout.API.Models.Certificates.CertificateImportBatch", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Created")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("Errors")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("TotalRows")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Unchanged")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Updated")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("cert_import_batches", (string)null);
+                });
+
+            modelBuilder.Entity("TradeScout.API.Models.Certificates.CertificateIssuer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("NameConfirmed")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("UniversityVerified")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("cert_issuers", (string)null);
+                });
+
+            modelBuilder.Entity("TradeScout.API.Models.Certificates.CertificatePriceTier", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Label")
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("PriceGrossTry")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<decimal>("VatRate")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("cert_price_tiers", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Label = "Kategori 1",
+                            PriceGrossTry = 6150m,
+                            VatRate = 0.20m
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Label = "Kategori 2",
+                            PriceGrossTry = 9100m,
+                            VatRate = 0.20m
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Label = "Kategori 3",
+                            PriceGrossTry = 12950m,
+                            VatRate = 0.20m
+                        });
+                });
+
+            modelBuilder.Entity("TradeScout.API.Models.Certificates.CertificateProduct", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CategoryHint")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("CertificateLevel")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("CertificateTypeSource")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int?>("DurationHours")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("EdevletVisibilityVerified")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ImportNotes")
+                        .HasColumnType("text");
+
+                    b.Property<int>("IssuerId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("IssuingInstitutionRaw")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("PriceTierId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int>("SourceRowId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TitleOriginal")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("UniversityAffiliationVerified")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime?>("VerificationDate")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DurationHours");
+
+                    b.HasIndex("IssuerId");
+
+                    b.HasIndex("PriceTierId");
+
+                    b.HasIndex("SearchText");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchText"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("SearchText"), new[] { "gin_trgm_ops" });
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.HasIndex("SourceRowId")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "CertificateTypeSource");
+
+                    b.ToTable("cert_products", (string)null);
+                });
+
+            modelBuilder.Entity("TradeScout.API.Models.Certificates.CertificateProductCategory", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CertificateCategoryId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("CertificateProductId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ProductId", "CategoryId");
+
+                    b.HasIndex("CertificateCategoryId");
+
+                    b.HasIndex("CertificateProductId");
+
+                    b.ToTable("cert_product_categories", (string)null);
                 });
 
             modelBuilder.Entity("TradeScout.API.Models.DiscountCode", b =>
@@ -899,6 +1156,43 @@ namespace TradeScout.API.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("TradeScout.API.Models.Certificates.CertificateProduct", b =>
+                {
+                    b.HasOne("TradeScout.API.Models.Certificates.CertificateIssuer", "CertificateIssuer")
+                        .WithMany("Products")
+                        .HasForeignKey("IssuerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TradeScout.API.Models.Certificates.CertificatePriceTier", "CertificatePriceTier")
+                        .WithMany()
+                        .HasForeignKey("PriceTierId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CertificateIssuer");
+
+                    b.Navigation("CertificatePriceTier");
+                });
+
+            modelBuilder.Entity("TradeScout.API.Models.Certificates.CertificateProductCategory", b =>
+                {
+                    b.HasOne("TradeScout.API.Models.Certificates.CertificateCategory", "CertificateCategory")
+                        .WithMany("Products")
+                        .HasForeignKey("CertificateCategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TradeScout.API.Models.Certificates.CertificateProduct", "CertificateProduct")
+                        .WithMany("Categories")
+                        .HasForeignKey("CertificateProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CertificateCategory");
+
+                    b.Navigation("CertificateProduct");
+                });
+
             modelBuilder.Entity("TradeScout.API.Models.MarketAnalysis", b =>
                 {
                     b.HasOne("TradeScout.API.Models.User", "User")
@@ -940,6 +1234,21 @@ namespace TradeScout.API.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("TradeScout.API.Models.Certificates.CertificateCategory", b =>
+                {
+                    b.Navigation("Products");
+                });
+
+            modelBuilder.Entity("TradeScout.API.Models.Certificates.CertificateIssuer", b =>
+                {
+                    b.Navigation("Products");
+                });
+
+            modelBuilder.Entity("TradeScout.API.Models.Certificates.CertificateProduct", b =>
+                {
+                    b.Navigation("Categories");
                 });
 #pragma warning restore 612, 618
         }
