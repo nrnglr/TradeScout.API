@@ -49,7 +49,7 @@ public class TrainingRegistration
     [MaxLength(20)]
     public string PaymentStatus { get; set; } = "Pending";
 
-    // Tutar (Peşin: 6000, Kart: 6600)
+    // Tutar (Kart: 9100)
     public decimal Amount { get; set; }
 
     // Benzersiz Kayıt / Sipariş Referans Kodu (Örn: TRG-20261101-X8F2)

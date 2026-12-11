@@ -58,6 +58,13 @@ public class ParatikaPaymentRequestDto
     public string? DiscountCode { get; set; }
     /// <summary>Eğitim ödemelerinde TRG- kayıt kodu (max 20 karakter). Boşsa servis kendi ID'sini üretir.</summary>
     public string? MerchantPaymentId { get; set; }
+    /// <summary>
+    /// Katalog sertifikası (CRT-) gibi fiyatı veritabanından gelen ürünler için tutar (KDV dahil TL).
+    /// SADECE sunucu kodu doldurur — HTTP isteğinden bağlanan DTO'larda bu alan yoktur.
+    /// </summary>
+    public decimal? CustomAmount { get; set; }
+    /// <summary>CustomAmount ile birlikte: Paratika sipariş kalemi adı.</summary>
+    public string? CustomItemName { get; set; }
 }
 
 public class ParatikaPaymentResponseDto
@@ -193,7 +200,7 @@ public class ParatikaPaymentService : IParatikaPaymentService
         new() { ProductCode="1274750", Alias="credit_50",  Name="50 Kredi",  NameTr="50 Ekstra Kredi",  PriceUsd=35m, PriceTry=1652m, Credits=50,  DurationDays=0, MaxInstallment=1, IsYearly=false, IsCredit=true },
         new() { ProductCode="1247100", Alias="credit_100", Name="100 Kredi", NameTr="100 Ekstra Kredi", PriceUsd=60m, PriceTry=2832m, Credits=100, DurationDays=0, MaxInstallment=1, IsYearly=false, IsCredit=true },
 
-        new() { ProductCode="FORTEX_CERT_01", Alias="fortex_cert", Name="Sertifikalı Eğitim", NameTr="Dış Ticaret Sertifika Programı", PriceUsd=200m, PriceTry=1m, Credits=0, DurationDays=30, MaxInstallment=6, IsYearly=true, IsCredit=true },
+        new() { ProductCode="FORTEX_CERT_01", Alias="fortex_cert", Name="Sertifikalı Eğitim", NameTr="Dış Ticaret Sertifika Programı", PriceUsd=200m, PriceTry=9100m, Credits=0, DurationDays=30, MaxInstallment=6, IsYearly=true, IsCredit=true },
 
     };
 
@@ -234,9 +241,23 @@ public class ParatikaPaymentService : IParatikaPaymentService
     {
         try
         {
-            var package = FindPackage(request.ProductCode);
+            // Katalog sertifikası: tutar sunucuda veritabanından belirlenir, sabit paket listesinde yer almaz
+            var package = request.CustomAmount is decimal customAmount && customAmount > 0
+                ? new FgsTradePackage
+                {
+                    ProductCode = string.IsNullOrWhiteSpace(request.ProductCode) ? "CERT_CATALOG" : request.ProductCode,
+                    Alias = "cert_catalog",
+                    Name = TrimTo(request.CustomItemName ?? "Sertifika Programı", 100),
+                    NameTr = TrimTo(request.CustomItemName ?? "Sertifika Programı", 100),
+                    PriceTry = customAmount,
+                    MaxInstallment = 1,
+                    IsCredit = true,
+                }
+                : FindPackage(request.ProductCode);
             if (package is null)
                 return Fail("Geçersiz paket kodu.", "INVALID_PRODUCT");
+            if (package.PriceTry <= 0)
+                return Fail("Geçersiz tutar.", "INVALID_AMOUNT");
 
             // Taksit: sadece yıllık aboneliklerde uygulanır
             int installment = 1;
@@ -395,8 +416,15 @@ public class ParatikaPaymentService : IParatikaPaymentService
         _logger.LogInformation("🔔 Paratika Callback Başladı | PayId={Id} | Code={Code}", 
             callback.MerchantPaymentId, callback.ResponseCode);
 
-        // 0. EĞİTİM ÖDEMESİ: Paratika hash'i CUSTOMER değeriyle (= kayıttaki e-posta) hesaplıyor,
+        // 0. EĞİTİM / SERTİFİKA ÖDEMESİ: Paratika hash'i CUSTOMER değeriyle (= kayıttaki e-posta) hesaplıyor,
         // ama callback'te customerId dönmüyor. Hash'in tutması için e-postayı kayıttan geri yükle.
+        if (callback.MerchantPaymentId?.StartsWith("CRT-") == true && string.IsNullOrEmpty(callback.CustomerId))
+        {
+            callback.CustomerId = await _dbContext.CertificateOrders
+                .Where(o => o.OrderCode == callback.MerchantPaymentId)
+                .Select(o => o.Email)
+                .FirstOrDefaultAsync();
+        }
         if (callback.MerchantPaymentId?.StartsWith("TRG-") == true && string.IsNullOrEmpty(callback.CustomerId))
         {
             callback.CustomerId = await _dbContext.TrainingRegistrations
@@ -424,8 +452,8 @@ public class ParatikaPaymentService : IParatikaPaymentService
             _logger.LogWarning("⚠️ Hash eksik geldi, işlem devam ediyor | PayId={Id}", callback.MerchantPaymentId);
         }
 
-        // 1b. EĞİTİM ÖDEMESİ: kredi/abonelik işlemi yok, durumu controller günceller
-        if (callback.MerchantPaymentId?.StartsWith("TRG-") == true)
+        // 1b. EĞİTİM (TRG-) / SERTİFİKA (CRT-) ÖDEMESİ: kredi/abonelik işlemi yok, durumu controller günceller
+        if (callback.MerchantPaymentId?.StartsWith("TRG-") == true || callback.MerchantPaymentId?.StartsWith("CRT-") == true)
         {
             // Eğitimde imza ZORUNLU: secret yoksa, hash gelmediyse ya da tutmuyorsa ödeme sayılmaz
             // (hash yokken geçen genel akış burada kabul edilmez; yoksa herkes sahte callback ile ücretsiz kayıt yapabilir)
@@ -732,16 +760,13 @@ public class ParatikaPaymentService : IParatikaPaymentService
             var trainingReg = await _dbContext.TrainingRegistrations
                 .FirstOrDefaultAsync(r => r.RegistrationCode == merchantPaymentId);
 
+            // Kayıt SADECE hash doğrulamalı Paratika callback'i ile Completed olur; burada yalnızca durum okunur.
+            // (Eskiden burada Completed işaretleniyordu: ödeme yapmadan doğrulama çağrısıyla kayıt "ödendi" olabiliyordu.)
+            if (trainingReg != null && trainingReg.PaymentStatus != "Completed")
+                return new PaymentVerificationResult { Success = false, ErrorMessage = "Ödeme henüz onaylanmadı" };
+
             if (trainingReg != null)
             {
-                // Ödeme zaten başarılı işaretlenmişse veya callback işlediyse onay ver
-                if (trainingReg.PaymentStatus != "Completed")
-                {
-                    trainingReg.PaymentStatus = "Completed";
-                    trainingReg.PaidAt = DateTime.UtcNow;
-                    await _dbContext.SaveChangesAsync();
-                }
-
                 return new PaymentVerificationResult 
                 { 
                     Success = true, 
@@ -753,6 +778,22 @@ public class ParatikaPaymentService : IParatikaPaymentService
                 };
             }
             return new PaymentVerificationResult { Success = false, ErrorMessage = "Eğitim kayıt ödemesi bulunamadı" };
+        }
+
+        // 📜 KATALOG SERTİFİKA SİPARİŞLERİ (CRT-): yalnızca durum okunur
+        if (merchantPaymentId.StartsWith("CRT-"))
+        {
+            var order = await _dbContext.CertificateOrders
+                .FirstOrDefaultAsync(o => o.OrderCode == merchantPaymentId);
+            if (order == null)
+                return new PaymentVerificationResult { Success = false, ErrorMessage = "Sertifika siparişi bulunamadı" };
+            if (order.Status != TradeScout.API.Models.Certificates.CertificateOrderStatus.Paid)
+                return new PaymentVerificationResult { Success = false, ErrorMessage = "Ödeme henüz onaylanmadı" };
+            return new PaymentVerificationResult
+            {
+                Success = true, IsAlreadyProcessed = true, CreditsAdded = 0,
+                PackageName = order.ProductTitle, UserId = 0, MembershipEnd = null
+            };
         }
 
         var existing = await _dbContext.PaymentHistories
@@ -1236,6 +1277,8 @@ private bool VerifyCallbackHash(ParatikaCallbackDto cb)
         }
         return "1274715"; // Starter Monthly fallback
     }
+
+    private static string TrimTo(string text, int max) => text.Length > max ? text[..max] : text;
 
     private FgsTradePackage? FindPackage(string code)
     {

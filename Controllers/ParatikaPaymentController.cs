@@ -107,6 +107,10 @@ public async Task<IActionResult> Callback([FromForm] IFormCollection form)
     if (callback.MerchantPaymentId?.StartsWith("TRG-") == true)
         await TrainingPaymentHandler.CompleteAsync(_db, _email, _logger, callback.MerchantPaymentId, result.Success);
 
+    // 📜 Katalog sertifika siparişi (CRT-): siparişi güncelle ve mailleri at
+    if (callback.MerchantPaymentId?.StartsWith("CRT-") == true)
+        await CertificateOrderHandler.CompleteAsync(_db, _email, _logger, callback.MerchantPaymentId, result.Success, result.BankErrorCode);
+
     // Form'dan gelen değeri URL'ye koymadan önce encode et (JS enjeksiyonunu engeller)
     var safeOrderId = Uri.EscapeDataString(callback.MerchantPaymentId ?? "");
 
