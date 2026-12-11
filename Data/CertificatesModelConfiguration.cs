@@ -75,6 +75,38 @@ public static class CertificatesModelConfiguration
 
         mb.Entity<CertificateImportBatch>(e => e.ToTable("cert_import_batches"));
 
+        mb.Entity<CertificateOrder>(e =>
+        {
+            e.ToTable("cert_orders");
+            e.HasIndex(x => x.OrderCode).IsUnique();
+            e.HasIndex(x => x.Email);
+            e.HasIndex(x => new { x.Status, x.CreatedAt });
+
+            e.Property(x => x.OrderCode).HasMaxLength(20);
+            e.Property(x => x.ProductSlug).HasMaxLength(120);
+            e.Property(x => x.ProductTitle).HasMaxLength(500);
+            e.Property(x => x.IssuerName).HasMaxLength(200);
+            e.Property(x => x.CertificateTypeSource).HasMaxLength(40);
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+            e.Property(x => x.VatRate).HasPrecision(5, 4);
+            e.Property(x => x.FirstName).HasMaxLength(100);
+            e.Property(x => x.LastName).HasMaxLength(100);
+            e.Property(x => x.Email).HasMaxLength(150);
+            e.Property(x => x.Phone).HasMaxLength(30);
+            e.Property(x => x.Country).HasMaxLength(100);
+            e.Property(x => x.City).HasMaxLength(100);
+            e.Property(x => x.InvoiceType).HasMaxLength(20);
+            e.Property(x => x.CompanyName).HasMaxLength(200);
+            e.Property(x => x.TaxOffice).HasMaxLength(100);
+            e.Property(x => x.TaxNumber).HasMaxLength(20);
+            e.Property(x => x.InvoiceAddress).HasMaxLength(500);
+            e.Property(x => x.ClientIp).HasMaxLength(64);
+            e.Property(x => x.Status).HasMaxLength(30);
+            e.Property(x => x.PaymentErrorCode).HasMaxLength(50);
+
+            e.HasOne(x => x.CertificateProduct).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         return mb;
     }
 }

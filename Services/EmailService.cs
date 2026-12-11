@@ -268,19 +268,23 @@ public class SmtpEmailService : IEmailService
 /// </summary>
 public class ResendEmailService : IEmailService
 {
-    private readonly HttpClient _httpClient;
+    // Not: Tekil HttpClient yerine fabrika kullanılır. Sipariş/eğitim mailleri istek bittikten sonra
+    // arka planda (Task.Run) gönderiliyor; isteğe bağlı HttpClient o anda dispose edilmiş oluyordu
+    // (ObjectDisposedException). Fabrika singleton olduğu için arka planda da güvenle client üretir.
+    private readonly IHttpClientFactory _httpClientFactory;
     private readonly string _resendApiKey;
     private readonly string _fromEmail;
     private readonly string _adminEmail;
     private readonly ILogger<ResendEmailService> _logger;
+    private readonly bool _isDevelopment;
 
     public ResendEmailService(
         IConfiguration configuration,
         ILogger<ResendEmailService> logger,
-        HttpClient httpClient,
+        IHttpClientFactory httpClientFactory,
         IWebHostEnvironment environment)
     {
-        _httpClient = httpClient;
+        _httpClientFactory = httpClientFactory;
         // Try environment variable first, then appsettings.json
         _resendApiKey = Environment.GetEnvironmentVariable("RESEND_API_KEY") 
             ?? configuration["EmailSettings:ResendApiKey"] 
@@ -288,24 +292,16 @@ public class ResendEmailService : IEmailService
         
         // In development, use Resend sandbox address if domain not verified
         var isDevelopment = environment.IsDevelopment();
-        _fromEmail = isDevelopment 
-            ? "onboarding@resend.dev" // Resend sandbox (works without domain verification)
-            : (configuration["EmailSettings:FromEmail"] ?? "noreply@fgstrade.com");
+        _isDevelopment = isDevelopment;
+        // fgstrade.com Resend'de doğrulandı: her ortamda yapılandırılan adres kullanılır.
+        // (onboarding@resend.dev yalnızca hesap sahibine gönderebildiği için sadece adres tanımlı değilse yedek.)
+        var configuredFrom = configuration["EmailSettings:FromEmail"];
+        _fromEmail = !string.IsNullOrWhiteSpace(configuredFrom)
+            ? configuredFrom
+            : (isDevelopment ? "onboarding@resend.dev" : "noreply@fgstrade.com");
         
         _adminEmail = configuration["EmailSettings:AdminEmail"] ?? "info@fgstrade.com";
         _logger = logger;
-        
-        // Setup HTTP client for Resend API (only once per instance)
-        if (_httpClient.BaseAddress == null)
-        {
-            _httpClient.BaseAddress = new Uri("https://api.resend.com");
-            _httpClient.Timeout = TimeSpan.FromSeconds(30); // 30 second timeout for network stability
-            
-            if (!string.IsNullOrEmpty(_resendApiKey))
-            {
-                _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {_resendApiKey}");
-            }
-        }
         
         // Log initialization
         if (string.IsNullOrEmpty(_resendApiKey))
@@ -326,15 +322,31 @@ public class ResendEmailService : IEmailService
     /// <summary>
     /// Send email to recipient
     /// </summary>
+    /// <summary>Resend API için yapılandırılmış yeni bir HttpClient (fabrikadan; dispose sorunu yaşamaz).</summary>
+    private HttpClient CreateClient()
+    {
+        var client = _httpClientFactory.CreateClient();
+        client.BaseAddress = new Uri("https://api.resend.com");
+        client.Timeout = TimeSpan.FromSeconds(30);
+        if (!string.IsNullOrEmpty(_resendApiKey))
+            client.DefaultRequestHeaders.Add("Authorization", $"Bearer {_resendApiKey}");
+        return client;
+    }
+
     public async Task<bool> SendEmailAsync(string recipientEmail, string subject, string htmlBody)
     {
         try
         {
-            // If no API key, just log and return success (dev mode)
+            // API anahtarı yoksa: geliştirmede sadece logla; canlıda HATA ver (mail gitmediği halde "gönderildi" sanılmasın)
             if (string.IsNullOrEmpty(_resendApiKey))
             {
-                _logger.LogInformation("📧 [DEV MODE] Email would be sent to: {RecipientEmail}, Subject: {Subject}", recipientEmail, subject);
-                return true;
+                if (_isDevelopment)
+                {
+                    _logger.LogInformation("📧 [DEV MODE] Email would be sent to: {RecipientEmail}, Subject: {Subject}", recipientEmail, subject);
+                    return true;
+                }
+                _logger.LogError("❌ RESEND_API_KEY tanımlı değil — e-posta gönderilemedi: {RecipientEmail} | {Subject}", recipientEmail, subject);
+                return false;
             }
 
             var request = new
@@ -350,7 +362,7 @@ public class ResendEmailService : IEmailService
                 System.Text.Encoding.UTF8,
                 "application/json"))
             {
-                using (var response = await _httpClient.PostAsync("/emails", content))
+                using (var response = await CreateClient().PostAsync("/emails", content))
                 {
                     if (response.IsSuccessStatusCode)
                     {
@@ -471,7 +483,7 @@ public class ResendEmailService : IEmailService
                 System.Text.Encoding.UTF8,
                 "application/json"))
             {
-                using (var adminResponse = await _httpClient.PostAsync("/emails", adminContent))
+                using (var adminResponse = await CreateClient().PostAsync("/emails", adminContent))
                 {
                     if (!adminResponse.IsSuccessStatusCode)
                     {
@@ -531,7 +543,7 @@ public class ResendEmailService : IEmailService
                 System.Text.Encoding.UTF8,
                 "application/json"))
             {
-                using (var userResponse = await _httpClient.PostAsync("/emails", userContent))
+                using (var userResponse = await CreateClient().PostAsync("/emails", userContent))
                 {
                     if (userResponse.IsSuccessStatusCode)
                     {

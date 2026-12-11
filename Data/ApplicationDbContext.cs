@@ -32,6 +32,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<CertificateCategory> CertificateCategories { get; set; }
     public DbSet<CertificateProductCategory> CertificateProductCategories { get; set; }
     public DbSet<CertificateImportBatch> CertificateImportBatches { get; set; }
+    public DbSet<CertificateOrder> CertificateOrders { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

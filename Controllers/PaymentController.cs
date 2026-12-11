@@ -7,6 +7,7 @@ using TradeScout.API.DTOs;
 using TradeScout.API.Models; 
 using TradeScout.API.Data;   
 using Microsoft.EntityFrameworkCore;
+using TradeScout.API.Models.Certificates;
 namespace TradeScout.API.Controllers;
 
 /// <summary>
@@ -111,7 +112,7 @@ public class PaymentController : ControllerBase
                 SelectedSlot = request.SelectedSlot,
                 PaymentMethod = "card",
                 PaymentStatus = "Pending",
-                Amount = 6600, // Gerçek fiyat veya test tutarı
+                Amount = 9100, // Kredi kartı fiyatı — ParatikaPaymentService FORTEX_CERT_01.PriceTry ile aynı olmalı
                 RegistrationCode = $"TRG-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpper()}"
             };
 
@@ -143,6 +144,98 @@ public class PaymentController : ControllerBase
         {
             _logger.LogError(ex, "Eğitim ödeme başlatma hatası");
             return StatusCode(500, new { message = "Eğitim kaydı oluşturulurken bir hata oluştu" });
+        }
+    }
+
+    /// <summary>
+    /// Katalog sertifikası: sipariş oluştur ve Paratika ödemesini başlat.
+    /// Tutar istemciden alınmaz; ürünün güncel fiyat kademesinden okunur ve siparişe kopyalanır.
+    /// </summary>
+    [HttpPost("initialize-certificate")]
+    [AllowAnonymous]
+    public async Task<IActionResult> InitializeCertificatePayment([FromBody] CertificateOrderRequestDto request)
+    {
+        if (!request.DistanceSalesAccepted || !request.PrivacyAccepted || !request.TermsAccepted)
+            return BadRequest(new { message = "Lütfen zorunlu sözleşme ve bilgilendirmeleri onaylayın." });
+
+        if (request.InvoiceType == "kurumsal" &&
+            (string.IsNullOrWhiteSpace(request.CompanyName) || string.IsNullOrWhiteSpace(request.TaxOffice) || string.IsNullOrWhiteSpace(request.TaxNumber)))
+            return BadRequest(new { message = "Kurumsal fatura için firma unvanı, vergi dairesi ve vergi numarası zorunludur." });
+
+        try
+        {
+            var product = await _context.CertificateProducts
+                .Include(p => p.CertificatePriceTier)
+                .Include(p => p.CertificateIssuer)
+                .FirstOrDefaultAsync(p => p.Slug == request.Slug);
+
+            if (product == null)
+                return NotFound(new { message = "Program bulunamadı." });
+
+            // Yalnızca satışta olan ve fiyatı tanımlı ürünler satın alınabilir
+            if (product.Status != CertificateStatus.Active || product.CertificatePriceTier == null || product.CertificatePriceTier.PriceGrossTry <= 0)
+                return BadRequest(new { message = "Bu program şu anda satın alınamıyor." });
+
+            string? Clean(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+            var isCorporate = request.InvoiceType == "kurumsal";
+
+            var order = new CertificateOrder
+            {
+                // CRT-yyMMdd-XXXXXX = 17 karakter (Paratika MERCHANTPAYMENTID max 20)
+                OrderCode = $"CRT-{DateTime.UtcNow.AddHours(3):yyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}",
+                ProductId = product.Id,
+                ProductSlug = product.Slug,
+                ProductTitle = product.TitleOriginal,
+                IssuerName = product.CertificateIssuer.NormalizedName,
+                CertificateTypeSource = product.CertificateTypeSource,
+                PriceTierId = product.CertificatePriceTier.Id,
+                Amount = product.CertificatePriceTier.PriceGrossTry,
+                VatRate = product.CertificatePriceTier.VatRate,
+                FirstName = request.FirstName.Trim(),
+                LastName = request.LastName.Trim(),
+                Email = request.Email.Trim().ToLowerInvariant(),
+                Phone = request.Phone.Trim(),
+                Country = request.Country.Trim(),
+                City = request.City.Trim(),
+                InvoiceType = isCorporate ? "kurumsal" : "bireysel",
+                CompanyName = isCorporate ? Clean(request.CompanyName) : null,
+                TaxOffice = isCorporate ? Clean(request.TaxOffice) : null,
+                TaxNumber = isCorporate ? Clean(request.TaxNumber) : null,
+                InvoiceAddress = request.InvoiceAddress.Trim(),
+                AgreementsAcceptedAt = DateTime.UtcNow,
+                MarketingConsent = request.MarketingConsent,
+                ClientIp = HttpContext.Connection.RemoteIpAddress?.ToString(),
+                Status = CertificateOrderStatus.PaymentPending,
+            };
+
+            _context.CertificateOrders.Add(order);
+            await _context.SaveChangesAsync();
+
+            _logger.LogInformation("📜 Sertifika siparişi oluşturuldu | {Code} | {Slug} | {Amount} TL",
+                order.OrderCode, order.ProductSlug, order.Amount);
+
+            var result = await _paratikaPaymentService.InitializePaymentAsync(new ParatikaPaymentRequestDto
+            {
+                ProductCode = "CERT_CATALOG",
+                UserId = order.Email,          // Paratika CUSTOMER — callback hash'i bununla doğrulanır
+                Installment = 1,
+                MerchantPaymentId = order.OrderCode,
+                CustomAmount = order.Amount,
+                CustomItemName = order.ProductTitle,
+            });
+
+            if (result.Success)
+                return Ok(new { paymentUrl = result.PaymentUrl, orderCode = order.OrderCode, amount = order.Amount });
+
+            order.Status = CertificateOrderStatus.PaymentFailed;
+            order.PaymentErrorCode = result.ErrorCode;
+            await _context.SaveChangesAsync();
+            return BadRequest(new { message = result.ErrorMessage ?? "Ödeme oturumu oluşturulamadı" });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Sertifika ödeme başlatma hatası | Slug: {Slug}", request.Slug);
+            return StatusCode(500, new { message = "Sipariş oluşturulurken bir hata oluştu" });
         }
     }
 
@@ -188,6 +281,10 @@ public class PaymentController : ControllerBase
         if (callback.MerchantPaymentId?.StartsWith("TRG-") == true)
             await TrainingPaymentHandler.CompleteAsync(_context, _email, _logger, callback.MerchantPaymentId, result.Success);
 
+        // Katalog sertifika siparişiyse durumu güncelle ve mailleri at
+        if (callback.MerchantPaymentId?.StartsWith("CRT-") == true)
+            await CertificateOrderHandler.CompleteAsync(_context, _email, _logger, callback.MerchantPaymentId, result.Success, result.BankErrorCode);
+
         if (result.Success)
         {
             _logger.LogInformation("✅ Paratika Callback başarılı - SUCCESS | OrderId: {OrderId}", callback.MerchantPaymentId);
@@ -228,6 +325,17 @@ public class PaymentController : ControllerBase
 
                 _logger.LogWarning("⚠️ Doğrulama sırasında eğitim kaydı bulunamadı | OrderId: {OrderId}", orderId);
                 return BadRequest(new { success = false, message = "Ödeme kaydı bulunamadı" });
+            }
+
+            // 📜 Katalog sertifika siparişi (CRT-): sadece durumu okur (Paid yalnızca callback ile olur)
+            if (!string.IsNullOrEmpty(orderId) && orderId.StartsWith("CRT-"))
+            {
+                var order = await _context.CertificateOrders.FirstOrDefaultAsync(o => o.OrderCode == orderId);
+                if (order == null)
+                    return BadRequest(new { success = false, message = "Sipariş bulunamadı" });
+                if (order.Status == CertificateOrderStatus.Paid)
+                    return Ok(new { success = true, message = "Sertifika ödemesi doğrulandı", orderId, packageName = order.ProductTitle });
+                return BadRequest(new { success = false, message = "Ödeme henüz onaylanmadı", orderId });
             }
 
             // Standart paketler için Paratika servis doğrulaması
