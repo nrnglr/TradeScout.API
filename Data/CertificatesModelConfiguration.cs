@@ -23,9 +23,9 @@ public static class CertificatesModelConfiguration
             e.Property(x => x.VatRate).HasPrecision(5, 4);
             // YER TUTUCU KDV: muhasebeciyle teyit edilip güncellenmeli.
             e.HasData(
-                new CertificatePriceTier { Id = 1, PriceGrossTry = 6150m,  VatRate = 0.20m, Label = "Kategori 1" },
-                new CertificatePriceTier { Id = 2, PriceGrossTry = 9100m,  VatRate = 0.20m, Label = "Kategori 2" },
-                new CertificatePriceTier { Id = 3, PriceGrossTry = 12950m, VatRate = 0.20m, Label = "Kategori 3" });
+                new CertificatePriceTier { Id = 1, PriceGrossTry = 4950m,  VatRate = 0.20m, Label = "Kategori 1" },
+                new CertificatePriceTier { Id = 2, PriceGrossTry = 6950m,  VatRate = 0.20m, Label = "Kategori 2" },
+                new CertificatePriceTier { Id = 3, PriceGrossTry = 8950m,  VatRate = 0.20m, Label = "Kategori 3" });
         });
 
         mb.Entity<CertificateIssuer>(e =>

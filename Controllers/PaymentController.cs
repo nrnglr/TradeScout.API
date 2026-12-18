@@ -109,10 +109,12 @@ public class PaymentController : ControllerBase
                 Email = request.Email,
                 Phone = request.Phone,
                 City = request.City,
+                Country = string.IsNullOrWhiteSpace(request.Country) ? "Türkiye" : TrimMax(request.Country, 100),
+                Occupation = string.IsNullOrWhiteSpace(request.Occupation) ? null : TrimMax(request.Occupation, 150),
                 SelectedSlot = request.SelectedSlot,
                 PaymentMethod = "card",
                 PaymentStatus = "Pending",
-                Amount = 9100, // Kredi kartı fiyatı — ParatikaPaymentService FORTEX_CERT_01.PriceTry ile aynı olmalı
+                Amount = 1, // GEÇİCİ TEST FİYATI (asıl: 6950) — Kredi kartı fiyatı — ParatikaPaymentService FORTEX_CERT_01.PriceTry ile aynı olmalı
                 RegistrationCode = $"TRG-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpper()}"
             };
 
@@ -145,6 +147,12 @@ public class PaymentController : ControllerBase
             _logger.LogError(ex, "Eğitim ödeme başlatma hatası");
             return StatusCode(500, new { message = "Eğitim kaydı oluşturulurken bir hata oluştu" });
         }
+    }
+
+    private static string TrimMax(string value, int max)
+    {
+        var v = value.Trim();
+        return v.Length > max ? v[..max] : v;
     }
 
     /// <summary>

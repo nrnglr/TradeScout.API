@@ -380,21 +380,21 @@ namespace TradeScout.API.Migrations
                         {
                             Id = 1,
                             Label = "Kategori 1",
-                            PriceGrossTry = 6150m,
+                            PriceGrossTry = 4950m,
                             VatRate = 0.20m
                         },
                         new
                         {
                             Id = 2,
                             Label = "Kategori 2",
-                            PriceGrossTry = 9100m,
+                            PriceGrossTry = 6950m,
                             VatRate = 0.20m
                         },
                         new
                         {
                             Id = 3,
                             Label = "Kategori 3",
-                            PriceGrossTry = 12950m,
+                            PriceGrossTry = 8950m,
                             VatRate = 0.20m
                         });
                 });
