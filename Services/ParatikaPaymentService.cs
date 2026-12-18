@@ -200,7 +200,7 @@ public class ParatikaPaymentService : IParatikaPaymentService
         new() { ProductCode="1274750", Alias="credit_50",  Name="50 Kredi",  NameTr="50 Ekstra Kredi",  PriceUsd=35m, PriceTry=1652m, Credits=50,  DurationDays=0, MaxInstallment=1, IsYearly=false, IsCredit=true },
         new() { ProductCode="1247100", Alias="credit_100", Name="100 Kredi", NameTr="100 Ekstra Kredi", PriceUsd=60m, PriceTry=2832m, Credits=100, DurationDays=0, MaxInstallment=1, IsYearly=false, IsCredit=true },
 
-        new() { ProductCode="FORTEX_CERT_01", Alias="fortex_cert", Name="Sertifikalı Eğitim", NameTr="Dış Ticaret Sertifika Programı", PriceUsd=200m, PriceTry=9100m, Credits=0, DurationDays=30, MaxInstallment=6, IsYearly=true, IsCredit=true },
+        new() { ProductCode="FORTEX_CERT_01", Alias="fortex_cert", Name="Sertifikalı Eğitim", NameTr="Dış Ticaret Sertifika Programı", PriceUsd=200m, PriceTry=1m, /* GEÇİCİ TEST FİYATI (asıl: 6950m) */ Credits=0, DurationDays=30, MaxInstallment=6, IsYearly=true, IsCredit=true },
 
     };
 
@@ -409,7 +409,13 @@ public class ParatikaPaymentService : IParatikaPaymentService
     //      a) Üyeliği aktifleştir / kredi ekle
     //      b) Abonelik paketiyse → ADDRECURRINGPLAN + ADDRECURRINGPLANCARD
     // ═════════════════════════════════════════════════════════════════════════
-   public async Task<ParatikaCallbackResult> ProcessCallbackAsync(ParatikaCallbackDto callback)
+   // Dışarıdan gelen her callback buradan girer: başarılı ödeme için Paratika imzası ZORUNLUDUR.
+   public Task<ParatikaCallbackResult> ProcessCallbackAsync(ParatikaCallbackDto callback)
+       => ProcessCallbackCoreAsync(callback, confirmedByQuery: false);
+
+   // confirmedByQuery=true yalnızca VerifyAndProcessPaymentAsync içinden, işlem Paratika'ya
+   // sunucudan sunucuya sorgulanıp doğrulandıktan sonra kullanılır (imzasız iç çağrı).
+   private async Task<ParatikaCallbackResult> ProcessCallbackCoreAsync(ParatikaCallbackDto callback, bool confirmedByQuery)
 {
     try
     {
@@ -470,6 +476,28 @@ public class ParatikaPaymentService : IParatikaPaymentService
                 ErrorMessage      = trainingOk ? null : callback.ErrorMsg,
                 BankErrorCode     = trainingOk ? null : (callback.PgTranErrorCode ?? callback.ResponseCode)
             };
+        }
+
+        // 1c. STANDART PAKETLER: başarılı ödeme yalnızca geçerli Paratika imzasıyla kabul edilir.
+        // (Eskiden imza alanları hiç gönderilmezse doğrulama atlanıyordu: ödeme yapmadan sahte
+        // "başarılı" callback ile üyelik/kredi alınabiliyordu.)
+        if (callback.ResponseCode == "00" && !confirmedByQuery)
+        {
+            var signed = !string.IsNullOrEmpty(_merchantSecretKey)
+                      && !string.IsNullOrEmpty(callback.SdSha512)
+                      && !string.IsNullOrEmpty(callback.Random)
+                      && VerifyCallbackHash(callback);
+            if (!signed)
+            {
+                _logger.LogError("🚫 İmzasız/geçersiz başarılı callback reddedildi | PayId={Id}", callback.MerchantPaymentId);
+                return new ParatikaCallbackResult
+                {
+                    Success = false,
+                    MerchantPaymentId = callback.MerchantPaymentId,
+                    ErrorMessage = "Güvenlik doğrulaması başarısız",
+                    BankErrorCode = "HASH_REQUIRED"
+                };
+            }
         }
 
         // 2. BANKA YANITI KONTROLÜ
@@ -810,6 +838,18 @@ public class ParatikaPaymentService : IParatikaPaymentService
         if (query == null || query.ResponseCode != "00")
             return new PaymentVerificationResult { Success = false, ErrorMessage = query?.ResponseMsg ?? "Sorgu başarısız" };
 
+        // Sorgu cevabı ödemeyi açıkça göstermeli: banka işlem no'su olmalı ve tutar bekleyen kayıtla tutmalı.
+        // Bu doğrulama tutmazsa kredi/üyelik verilmez (ödeme gerçekse imzalı callback zaten işler).
+        var pending = await _dbContext.PaymentHistories
+            .Where(p => p.OrderId == merchantPaymentId && p.Status == "PENDING")
+            .FirstOrDefaultAsync();
+        if (pending == null || string.IsNullOrEmpty(query.PgTranId) || ParseAmount(query.Amount) != pending.Amount)
+        {
+            _logger.LogWarning("⚠️ Verify: sorgu ödemeyi doğrulamadı | PayId={Id} | PgTranId={Tran} | Tutar={Amt} | Beklenen={Exp}",
+                merchantPaymentId, query.PgTranId, query.Amount, pending?.Amount);
+            return new PaymentVerificationResult { Success = false, ErrorMessage = "Ödeme doğrulanamadı" };
+        }
+
         var fakeCallback = new ParatikaCallbackDto
         {
             MerchantPaymentId = merchantPaymentId,
@@ -821,7 +861,7 @@ public class ParatikaPaymentService : IParatikaPaymentService
             CardPanMasked     = query.CardPanMasked,
         };
 
-        var result = await ProcessCallbackAsync(fakeCallback);
+        var result = await ProcessCallbackCoreAsync(fakeCallback, confirmedByQuery: true);
         if (!result.Success)
             return new PaymentVerificationResult { Success = false, ErrorMessage = result.ErrorMessage };
 

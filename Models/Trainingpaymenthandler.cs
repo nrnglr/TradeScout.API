@@ -51,7 +51,7 @@ public static class TrainingPaymentHandler
                 <b>Ad Soyad:</b> {e(reg.FirstName)} {e(reg.LastName)}<br>
                 <b>E-posta:</b> {e(reg.Email)}<br>
                 <b>Telefon:</b> {e(reg.Phone)}<br>
-                <b>Şehir:</b> {e(reg.City)}<br>
+                <b>Ülke / Şehir:</b> {e(reg.Country)} / {e(reg.City)}<br>
                 <b>Meslek/Firma:</b> {e(reg.Occupation ?? "-")}<br>
                 <b>Dönem:</b> {e(reg.SelectedSlot)}<br>
                 <b>Tutar:</b> {reg.Amount:N2} TL<br>
