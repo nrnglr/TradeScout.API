@@ -114,7 +114,7 @@ public class PaymentController : ControllerBase
                 SelectedSlot = request.SelectedSlot,
                 PaymentMethod = "card",
                 PaymentStatus = "Pending",
-                Amount = 1, // GEÇİCİ TEST FİYATI (asıl: 6950) — Kredi kartı fiyatı — ParatikaPaymentService FORTEX_CERT_01.PriceTry ile aynı olmalı
+                Amount = 6950, // Kredi kartı fiyatı — ParatikaPaymentService FORTEX_CERT_01.PriceTry ile aynı olmalı
                 RegistrationCode = $"TRG-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpper()}"
             };
 
