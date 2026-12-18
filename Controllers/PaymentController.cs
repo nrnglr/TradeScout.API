@@ -126,7 +126,7 @@ public class PaymentController : ControllerBase
             {
                 ProductCode = "FORTEX_CERT_01", 
                 UserId = request.Email,
-                Installment = 6, 
+                Installment = 1, // Tek çekim (taksit seçeneği Paratika ödeme sayfasında)
                 DiscountCode = null,
                 MerchantPaymentId = registration.RegistrationCode
             };
